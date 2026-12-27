@@ -8,6 +8,9 @@ import {
   User,
   BarChart3,
   Plus,
+  Pencil,
+  Save,
+  X,
   Trash2,
   RefreshCw,
   Settings,
@@ -29,6 +32,7 @@ export default function AdminPanel() {
   const [suara, setSuara] = useState([]);
   const [tab, setTab] = useState('hasil'); // hasil | kandidat | pemilih | pengaturan
 
+  const [editingId, setEditingId] = useState(null);
   const [kandForm, setKandForm] = useState({
     nomor_urut: 1,
     nama_ketua: '',
@@ -114,6 +118,7 @@ export default function AdminPanel() {
       cancelButtonText: 'Batal',
     });
     if (!confirm.isConfirmed) return;
+    resetKandForm(1);
     await handleUpdateSettings({ mode: targetMode });
   };
 
@@ -132,20 +137,10 @@ export default function AdminPanel() {
     });
   };
 
-  const handleAddKandidat = async (e) => {
-    e.preventDefault();
-    const payload = {
-      ...kandForm,
-      nomor_urut: Number(kandForm.nomor_urut),
-      mode: settings?.mode || 'pasangan',
-    };
-    const { error } = await supabase.from('osis_kandidat').insert(payload);
-    if (error) {
-      Swal.fire('Gagal', error.message, 'error');
-      return;
-    }
+  const resetKandForm = (nextNomor = 1) => {
+    setEditingId(null);
     setKandForm({
-      nomor_urut: activeKandidat.length + 2,
+      nomor_urut: nextNomor,
       nama_ketua: '',
       kelas_ketua: '',
       nama_wakil: '',
@@ -154,8 +149,75 @@ export default function AdminPanel() {
       visi: '',
       misi: '',
     });
+  };
+
+  const handleStartEdit = (k) => {
+    setEditingId(k.id);
+    setKandForm({
+      nomor_urut: k.nomor_urut,
+      nama_ketua: k.nama_ketua || '',
+      kelas_ketua: k.kelas_ketua || '',
+      nama_wakil: k.nama_wakil || '',
+      kelas_wakil: k.kelas_wakil || '',
+      foto_url: k.foto_url || '',
+      visi: k.visi || '',
+      misi: k.misi || '',
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSaveKandidat = async (e) => {
+    e.preventDefault();
+    const payload = {
+      nomor_urut: Number(kandForm.nomor_urut),
+      nama_ketua: kandForm.nama_ketua.trim(),
+      kelas_ketua: kandForm.kelas_ketua.trim(),
+      nama_wakil: activeMode === 'pasangan' ? kandForm.nama_wakil.trim() : '',
+      kelas_wakil: activeMode === 'pasangan' ? kandForm.kelas_wakil.trim() : '',
+      foto_url: kandForm.foto_url.trim(),
+      visi: kandForm.visi.trim(),
+      misi: kandForm.misi.trim(),
+      mode: activeMode,
+    };
+
+    if (editingId) {
+      const { error } = await supabase
+        .from('osis_kandidat')
+        .update(payload)
+        .eq('id', editingId);
+      if (error) {
+        Swal.fire('Gagal', error.message, 'error');
+        return;
+      }
+      resetKandForm(activeKandidat.length + 1);
+      loadAllData();
+      Swal.fire('Berhasil', 'Data kandidat berhasil diperbarui', 'success');
+      return;
+    }
+
+    const { error } = await supabase.from('osis_kandidat').insert(payload);
+    if (error) {
+      Swal.fire('Gagal', error.message, 'error');
+      return;
+    }
+    resetKandForm(activeKandidat.length + 2);
     loadAllData();
     Swal.fire('Berhasil', 'Kandidat berhasil ditambahkan', 'success');
+  };
+
+  const handleDeleteSuara = async (s) => {
+    const res = await Swal.fire({
+      title: `Hapus suara dari ${s.nama_pemilih} (${s.kelas})?`,
+      text: 'Siswa tersebut akan bisa memilih ulang setelah data ini dihapus.',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#dc2626',
+      confirmButtonText: 'Hapus',
+      cancelButtonText: 'Batal',
+    });
+    if (!res.isConfirmed) return;
+    await supabase.from('osis_suara').delete().eq('id', s.id);
+    loadAllData();
   };
 
   const handleDeleteKandidat = async (k) => {
@@ -412,10 +474,28 @@ export default function AdminPanel() {
         {/* TAB 2: KELOLA KANDIDAT */}
         {tab === 'kandidat' && (
           <div className="space-y-6">
-            <form onSubmit={handleAddKandidat} className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-              <h2 className="font-bold text-slate-800 text-sm">
-                Tambah Kandidat Baru (Mode {activeMode === 'pasangan' ? 'Pasangan' : 'Sendiri'})
-              </h2>
+            <form
+              onSubmit={handleSaveKandidat}
+              className={`bg-white rounded-2xl border p-6 space-y-4 ${
+                editingId ? 'border-madrasah-500 ring-2 ring-madrasah-100' : 'border-slate-200'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-bold text-slate-800 text-sm">
+                  {editingId
+                    ? `Edit Kandidat No. Urut ${kandForm.nomor_urut} (Mode ${activeMode === 'pasangan' ? 'Pasangan' : 'Sendiri'})`
+                    : `Tambah Kandidat Baru (Mode ${activeMode === 'pasangan' ? 'Pasangan' : 'Sendiri'})`}
+                </h2>
+                {editingId && (
+                  <button
+                    type="button"
+                    onClick={() => resetKandForm(activeKandidat.length + 1)}
+                    className="text-xs text-slate-500 hover:text-slate-800 inline-flex items-center gap-1"
+                  >
+                    <X className="w-3.5 h-3.5" /> Batal Edit
+                  </button>
+                )}
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 <input
                   type="number"
@@ -482,17 +562,34 @@ export default function AdminPanel() {
                 onChange={(e) => setKandForm({ ...kandForm, misi: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
               />
-              <button
-                type="submit"
-                className="bg-madrasah-600 hover:bg-madrasah-700 text-white text-sm font-semibold px-4 py-2 rounded-lg inline-flex items-center gap-2"
-              >
-                <Plus className="w-4 h-4" /> Tambah Kandidat
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="submit"
+                  className="bg-madrasah-600 hover:bg-madrasah-700 text-white text-sm font-semibold px-4 py-2 rounded-lg inline-flex items-center gap-2"
+                >
+                  {editingId ? <Save className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                  {editingId ? 'Simpan Perubahan' : 'Tambah Kandidat'}
+                </button>
+                {editingId && (
+                  <button
+                    type="button"
+                    onClick={() => resetKandForm(activeKandidat.length + 1)}
+                    className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium px-4 py-2 rounded-lg"
+                  >
+                    Batal
+                  </button>
+                )}
+              </div>
             </form>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {activeKandidat.map((k) => (
-                <div key={k.id} className="bg-white rounded-xl border border-slate-200 p-4 flex justify-between gap-4">
+                <div
+                  key={k.id}
+                  className={`bg-white rounded-xl border p-4 flex justify-between gap-4 ${
+                    editingId === k.id ? 'border-madrasah-500 bg-madrasah-50/30' : 'border-slate-200'
+                  }`}
+                >
                   <div className="space-y-1">
                     <span className="text-xs font-bold bg-madrasah-100 text-madrasah-800 px-2 py-0.5 rounded">
                       No. Urut {k.nomor_urut}
@@ -504,13 +601,22 @@ export default function AdminPanel() {
                     </h3>
                     <p className="text-xs text-slate-500 line-clamp-2">{k.visi}</p>
                   </div>
-                  <button
-                    onClick={() => handleDeleteKandidat(k)}
-                    className="text-red-500 hover:text-red-700 self-start p-1"
-                    title="Hapus"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-start gap-1 shrink-0">
+                    <button
+                      onClick={() => handleStartEdit(k)}
+                      className="text-amber-600 hover:bg-amber-50 p-1.5 rounded-lg"
+                      title="Edit Kandidat"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => handleDeleteKandidat(k)}
+                      className="text-red-500 hover:bg-red-50 p-1.5 rounded-lg"
+                      title="Hapus Kandidat"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -527,12 +633,13 @@ export default function AdminPanel() {
                   <th className="px-4 py-3">Nama Pemilih</th>
                   <th className="px-4 py-3">Kelas</th>
                   <th className="px-4 py-3">Waktu Memilih</th>
+                  <th className="px-4 py-3 text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
                 {activeSuara.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="px-4 py-6 text-center text-slate-400">
+                    <td colSpan={5} className="px-4 py-6 text-center text-slate-400">
                       Belum ada pemilih yang menggunakan hak suara.
                     </td>
                   </tr>
@@ -544,6 +651,15 @@ export default function AdminPanel() {
                       <td className="px-4 py-2.5 font-semibold text-madrasah-700">{s.kelas}</td>
                       <td className="px-4 py-2.5 text-xs text-slate-500">
                         {new Date(s.created_at).toLocaleString('id-ID')}
+                      </td>
+                      <td className="px-4 py-2.5 text-right">
+                        <button
+                          onClick={() => handleDeleteSuara(s)}
+                          className="text-red-500 hover:bg-red-50 p-1.5 rounded-lg"
+                          title="Hapus suara ini"
+                        >
+                          <Trash2 className="w-4 h-4 inline" />
+                        </button>
                       </td>
                     </tr>
                   ))
