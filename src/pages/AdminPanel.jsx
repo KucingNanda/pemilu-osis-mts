@@ -1,0 +1,601 @@
+import { useEffect, useState, useCallback } from 'react';
+import { Link } from 'react-router-dom';
+import Swal from 'sweetalert2';
+import {
+  ShieldCheck,
+  LogOut,
+  Users,
+  User,
+  BarChart3,
+  Plus,
+  Trash2,
+  RefreshCw,
+  Settings,
+  ArrowLeft,
+  RotateCcw,
+} from 'lucide-react';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
+
+export default function AdminPanel() {
+  const [session, setSession] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+
+  const [settings, setSettings] = useState(null);
+  const [kelasText, setKelasText] = useState('');
+  const [kandidat, setKandidat] = useState([]);
+  const [suara, setSuara] = useState([]);
+  const [tab, setTab] = useState('hasil'); // hasil | kandidat | pemilih | pengaturan
+
+  const [kandForm, setKandForm] = useState({
+    nomor_urut: 1,
+    nama_ketua: '',
+    kelas_ketua: '',
+    nama_wakil: '',
+    kelas_wakil: '',
+    foto_url: '',
+    visi: '',
+    misi: '',
+  });
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) {
+      setAuthLoading(false);
+      return;
+    }
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setAuthLoading(false);
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      setSession(newSession);
+    });
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  const loadAllData = useCallback(async () => {
+    if (!session) return;
+    const [{ data: setData }, { data: kandData }, { data: suaraData }] = await Promise.all([
+      supabase.from('osis_settings').select('*').eq('id', 1).single(),
+      supabase.from('osis_kandidat').select('*').order('nomor_urut', { ascending: true }),
+      supabase.from('osis_suara').select('*').order('created_at', { ascending: false }),
+    ]);
+    if (setData) {
+      setSettings(setData);
+      setKelasText((setData.daftar_kelas || []).join(', '));
+    }
+    setKandidat(kandData || []);
+    setSuara(suaraData || []);
+  }, [session]);
+
+  useEffect(() => {
+    if (session) loadAllData();
+  }, [session, loadAllData]);
+
+  const handleAdminLogin = async (e) => {
+    e.preventDefault();
+    setLoginError('');
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      setLoginError(error.message);
+    }
+  };
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+  };
+
+  const handleUpdateSettings = async (patch) => {
+    const updated = { ...settings, ...patch, updated_at: new Date().toISOString() };
+    const { error } = await supabase.from('osis_settings').update(updated).eq('id', 1);
+    if (error) {
+      Swal.fire('Gagal', error.message, 'error');
+      return;
+    }
+    setSettings(updated);
+    Swal.fire({ title: 'Pengaturan Disimpan', icon: 'success', timer: 1200, showConfirmButton: false });
+  };
+
+  const handleSwitchMode = async (targetMode) => {
+    if (settings?.mode === targetMode) return;
+    const label =
+      targetMode === 'pasangan'
+        ? 'Mode Pasangan (Ketua & Wakil)'
+        : 'Mode Sendiri (Calon Tunggal)';
+    const confirm = await Swal.fire({
+      title: 'Ganti Mode Pemilihan?',
+      html: `<p class="text-sm text-slate-600">Anda akan mengubah mode pemilihan aktif menjadi:</p><p class="font-bold text-emerald-700 mt-2">${label}</p>`,
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#059669',
+      confirmButtonText: 'Ya, Ganti Mode',
+      cancelButtonText: 'Batal',
+    });
+    if (!confirm.isConfirmed) return;
+    await handleUpdateSettings({ mode: targetMode });
+  };
+
+  const handleSaveSettingsForm = async (e) => {
+    e.preventDefault();
+    const daftar_kelas = kelasText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    await handleUpdateSettings({
+      nama_sekolah: settings.nama_sekolah,
+      judul_pemilu: settings.judul_pemilu,
+      mode: settings.mode,
+      is_open: settings.is_open,
+      daftar_kelas,
+    });
+  };
+
+  const handleAddKandidat = async (e) => {
+    e.preventDefault();
+    const payload = {
+      ...kandForm,
+      nomor_urut: Number(kandForm.nomor_urut),
+      mode: settings?.mode || 'pasangan',
+    };
+    const { error } = await supabase.from('osis_kandidat').insert(payload);
+    if (error) {
+      Swal.fire('Gagal', error.message, 'error');
+      return;
+    }
+    setKandForm({
+      nomor_urut: activeKandidat.length + 2,
+      nama_ketua: '',
+      kelas_ketua: '',
+      nama_wakil: '',
+      kelas_wakil: '',
+      foto_url: '',
+      visi: '',
+      misi: '',
+    });
+    loadAllData();
+    Swal.fire('Berhasil', 'Kandidat berhasil ditambahkan', 'success');
+  };
+
+  const handleDeleteKandidat = async (k) => {
+    const res = await Swal.fire({
+      title: `Hapus kandidat No. ${k.nomor_urut}?`,
+      text: 'Semua suara untuk kandidat ini juga akan terhapus.',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Hapus',
+    });
+    if (!res.isConfirmed) return;
+    await supabase.from('osis_kandidat').delete().eq('id', k.id);
+    loadAllData();
+  };
+
+  const handleResetSuara = async () => {
+    const res = await Swal.fire({
+      title: `Reset semua suara mode "${settings?.mode}"?`,
+      text: 'Gunakan fitur ini hanya untuk membersihkan data simulasi sebelum hari-H.',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#dc2626',
+      confirmButtonText: 'Ya, Reset Suara',
+    });
+    if (!res.isConfirmed) return;
+    await supabase.from('osis_suara').delete().eq('mode', settings.mode);
+    loadAllData();
+    Swal.fire('Direset', 'Semua suara untuk mode aktif telah dibersihkan.', 'success');
+  };
+
+  if (authLoading) {
+    return <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Memuat...</div>;
+  }
+
+  // Halaman Login Admin Panitia
+  if (!session) {
+    return (
+      <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4">
+        <div className="bg-white max-w-md w-full rounded-2xl shadow-xl overflow-hidden">
+          <div className="bg-madrasah-900 p-6 text-white text-center">
+            <ShieldCheck className="w-10 h-10 mx-auto mb-2 text-emerald-300" />
+            <h1 className="text-lg font-bold">Panel Admin Panitia OSIS</h1>
+            <p className="text-xs text-emerald-200 mt-0.5">Login menggunakan akun Admin Supabase Auth</p>
+          </div>
+          <form onSubmit={handleAdminLogin} className="p-6 space-y-4">
+            {loginError && (
+              <div className="bg-red-50 border border-red-200 text-red-700 text-xs px-3 py-2.5 rounded-lg">
+                {loginError}
+              </div>
+            )}
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Email Admin</label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                placeholder="admin@mts.sch.id"
+                className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Password</label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full bg-madrasah-600 hover:bg-madrasah-700 text-white font-semibold py-2.5 rounded-lg text-sm"
+            >
+              Masuk Panel Admin
+            </button>
+            <div className="text-center pt-1">
+              <Link to="/" className="text-xs text-slate-500 hover:text-madrasah-700 inline-flex items-center gap-1">
+                <ArrowLeft className="w-3.5 h-3.5" /> Kembali ke Halaman Pemilih
+              </Link>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  const activeMode = settings?.mode || 'pasangan';
+  const activeKandidat = kandidat.filter((k) => k.mode === activeMode);
+  const activeSuara = suara.filter((s) => s.mode === activeMode);
+  const totalSuara = activeSuara.length;
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      {/* Header */}
+      <header className="bg-madrasah-900 text-white sticky top-0 z-20 shadow-sm">
+        <div className="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <ShieldCheck className="w-6 h-6 text-emerald-300" />
+            <div>
+              <p className="font-bold text-sm leading-tight">Admin Panel — Pemilihan OSIS</p>
+              <p className="text-[11px] text-emerald-200">{session.user.email}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link
+              to="/"
+              className="text-xs bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg inline-flex items-center gap-1"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Halaman Pemilih
+            </Link>
+            <button
+              onClick={handleLogout}
+              className="text-xs bg-red-600/80 hover:bg-red-600 px-3 py-1.5 rounded-lg inline-flex items-center gap-1"
+            >
+              <LogOut className="w-3.5 h-3.5" /> Keluar
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-6xl mx-auto px-4 py-6 space-y-6">
+        {/* Quick Control Bar: Mode Pasangan vs Sendiri & Buka/Tutup */}
+        {settings && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-slate-500 mr-1">Mode Pemilu Aktif:</span>
+              <button
+                onClick={() => handleSwitchMode('pasangan')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border transition ${
+                  activeMode === 'pasangan'
+                    ? 'bg-madrasah-600 text-white border-madrasah-600 shadow-sm'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                <Users className="w-4 h-4" /> Mode Pasangan (Ketua & Wakil)
+              </button>
+              <button
+                onClick={() => handleSwitchMode('sendiri')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border transition ${
+                  activeMode === 'sendiri'
+                    ? 'bg-madrasah-600 text-white border-madrasah-600 shadow-sm'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                <User className="w-4 h-4" /> Mode Sendiri (Calon Tunggal)
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => handleUpdateSettings({ is_open: !settings.is_open })}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition ${
+                  settings.is_open
+                    ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                    : 'bg-red-100 text-red-800 hover:bg-red-200'
+                }`}
+              >
+                Status: {settings.is_open ? 'Pemilihan DIBUKA' : 'Pemilihan DITUTUP'}
+              </button>
+              <button
+                onClick={loadAllData}
+                className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100"
+                title="Refresh Data"
+              >
+                <RefreshCw className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Navigation Tabs */}
+        <div className="flex flex-wrap gap-2">
+          {[
+            { id: 'hasil', label: `Real Count (${totalSuara} Suara)`, icon: BarChart3 },
+            { id: 'kandidat', label: `Kandidat (${activeKandidat.length})`, icon: Users },
+            { id: 'pemilih', label: `Daftar Pemilih (${totalSuara})`, icon: ShieldCheck },
+            { id: 'pengaturan', label: 'Pengaturan Sekolah & Kelas', icon: Settings },
+          ].map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id)}
+                className={`px-4 py-2 rounded-xl text-sm font-semibold inline-flex items-center gap-2 transition ${
+                  tab === t.id
+                    ? 'bg-madrasah-700 text-white shadow-sm'
+                    : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                <Icon className="w-4 h-4" /> {t.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* TAB 1: REAL COUNT */}
+        {tab === 'hasil' && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-slate-800">
+                  Perolehan Suara Sementara — Mode {activeMode === 'pasangan' ? 'Pasangan' : 'Sendiri'}
+                </h2>
+                <p className="text-xs text-slate-500">Total suara masuk: {totalSuara} siswa</p>
+              </div>
+              {totalSuara > 0 && (
+                <button
+                  onClick={handleResetSuara}
+                  className="text-xs text-red-600 hover:bg-red-50 border border-red-200 px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 font-medium"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" /> Reset Suara Simulasi
+                </button>
+              )}
+            </div>
+
+            {activeKandidat.length === 0 ? (
+              <p className="text-sm text-slate-400">Belum ada kandidat untuk mode ini.</p>
+            ) : (
+              <div className="space-y-4">
+                {activeKandidat.map((k) => {
+                  const count = activeSuara.filter((s) => s.kandidat_id === k.id).length;
+                  const pct = totalSuara > 0 ? ((count / totalSuara) * 100).toFixed(1) : '0.0';
+                  return (
+                    <div key={k.id} className="border border-slate-200 rounded-xl p-4 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="font-bold text-slate-800 text-sm">
+                          <span className="inline-block bg-madrasah-100 text-madrasah-800 px-2 py-0.5 rounded mr-2">
+                            No. {k.nomor_urut}
+                          </span>
+                          {activeMode === 'pasangan'
+                            ? `${k.nama_ketua} & ${k.nama_wakil}`
+                            : k.nama_ketua}
+                        </div>
+                        <div className="text-sm font-extrabold text-madrasah-700">
+                          {count} suara ({pct}%)
+                        </div>
+                      </div>
+                      <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-madrasah-600 rounded-full transition-all duration-500"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 2: KELOLA KANDIDAT */}
+        {tab === 'kandidat' && (
+          <div className="space-y-6">
+            <form onSubmit={handleAddKandidat} className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+              <h2 className="font-bold text-slate-800 text-sm">
+                Tambah Kandidat Baru (Mode {activeMode === 'pasangan' ? 'Pasangan' : 'Sendiri'})
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <input
+                  type="number"
+                  min={1}
+                  placeholder="Nomor Urut *"
+                  value={kandForm.nomor_urut}
+                  onChange={(e) => setKandForm({ ...kandForm, nomor_urut: e.target.value })}
+                  required
+                  className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                />
+                <input
+                  type="text"
+                  placeholder="Nama Calon Ketua *"
+                  value={kandForm.nama_ketua}
+                  onChange={(e) => setKandForm({ ...kandForm, nama_ketua: e.target.value })}
+                  required
+                  className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                />
+                <input
+                  type="text"
+                  placeholder="Kelas Ketua (cth: 8A)"
+                  value={kandForm.kelas_ketua}
+                  onChange={(e) => setKandForm({ ...kandForm, kelas_ketua: e.target.value })}
+                  className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                />
+                {activeMode === 'pasangan' && (
+                  <>
+                    <input
+                      type="text"
+                      placeholder="Nama Calon Wakil *"
+                      value={kandForm.nama_wakil}
+                      onChange={(e) => setKandForm({ ...kandForm, nama_wakil: e.target.value })}
+                      required
+                      className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Kelas Wakil (cth: 8B)"
+                      value={kandForm.kelas_wakil}
+                      onChange={(e) => setKandForm({ ...kandForm, kelas_wakil: e.target.value })}
+                      className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                    />
+                  </>
+                )}
+                <input
+                  type="url"
+                  placeholder="URL Foto Kandidat (opsional)"
+                  value={kandForm.foto_url}
+                  onChange={(e) => setKandForm({ ...kandForm, foto_url: e.target.value })}
+                  className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                />
+              </div>
+              <textarea
+                rows={2}
+                placeholder="Visi kandidat..."
+                value={kandForm.visi}
+                onChange={(e) => setKandForm({ ...kandForm, visi: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              />
+              <textarea
+                rows={3}
+                placeholder="Misi kandidat (pisahkan dengan enter)..."
+                value={kandForm.misi}
+                onChange={(e) => setKandForm({ ...kandForm, misi: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              />
+              <button
+                type="submit"
+                className="bg-madrasah-600 hover:bg-madrasah-700 text-white text-sm font-semibold px-4 py-2 rounded-lg inline-flex items-center gap-2"
+              >
+                <Plus className="w-4 h-4" /> Tambah Kandidat
+              </button>
+            </form>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {activeKandidat.map((k) => (
+                <div key={k.id} className="bg-white rounded-xl border border-slate-200 p-4 flex justify-between gap-4">
+                  <div className="space-y-1">
+                    <span className="text-xs font-bold bg-madrasah-100 text-madrasah-800 px-2 py-0.5 rounded">
+                      No. Urut {k.nomor_urut}
+                    </span>
+                    <h3 className="font-bold text-slate-800">
+                      {activeMode === 'pasangan'
+                        ? `${k.nama_ketua} (${k.kelas_ketua || '-'}) & ${k.nama_wakil} (${k.kelas_wakil || '-'})`
+                        : `${k.nama_ketua} (${k.kelas_ketua || '-'})`}
+                    </h3>
+                    <p className="text-xs text-slate-500 line-clamp-2">{k.visi}</p>
+                  </div>
+                  <button
+                    onClick={() => handleDeleteKandidat(k)}
+                    className="text-red-500 hover:text-red-700 self-start p-1"
+                    title="Hapus"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: DAFTAR PEMILIH */}
+        {tab === 'pemilih' && (
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-slate-50 border-b text-xs uppercase text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">No</th>
+                  <th className="px-4 py-3">Nama Pemilih</th>
+                  <th className="px-4 py-3">Kelas</th>
+                  <th className="px-4 py-3">Waktu Memilih</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {activeSuara.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-6 text-center text-slate-400">
+                      Belum ada pemilih yang menggunakan hak suara.
+                    </td>
+                  </tr>
+                ) : (
+                  activeSuara.map((s, idx) => (
+                    <tr key={s.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-2.5 text-slate-500">{idx + 1}</td>
+                      <td className="px-4 py-2.5 font-medium">{s.nama_pemilih}</td>
+                      <td className="px-4 py-2.5 font-semibold text-madrasah-700">{s.kelas}</td>
+                      <td className="px-4 py-2.5 text-xs text-slate-500">
+                        {new Date(s.created_at).toLocaleString('id-ID')}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* TAB 4: PENGATURAN SEKOLAH & KELAS */}
+        {tab === 'pengaturan' && settings && (
+          <form onSubmit={handleSaveSettingsForm} className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4 max-w-2xl">
+            <h2 className="font-bold text-slate-800">Pengaturan Umum & Daftar Kelas</h2>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Nama Sekolah / Madrasah</label>
+              <input
+                type="text"
+                value={settings.nama_sekolah}
+                onChange={(e) => setSettings({ ...settings, nama_sekolah: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Judul Pemilihan</label>
+              <input
+                type="text"
+                value={settings.judul_pemilu}
+                onChange={(e) => setSettings({ ...settings, judul_pemilu: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Daftar Pilihan Kelas (pisahkan dengan koma)
+              </label>
+              <input
+                type="text"
+                value={kelasText}
+                onChange={(e) => setKelasText(e.target.value)}
+                placeholder="7A, 7B, 7C, 8A, 8B, 8C, 9A, 9B, 9C"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              className="bg-madrasah-600 hover:bg-madrasah-700 text-white text-sm font-semibold px-5 py-2.5 rounded-lg"
+            >
+              Simpan Pengaturan
+            </button>
+          </form>
+        )}
+      </main>
+    </div>
+  );
+}
