@@ -59,6 +59,13 @@ export default function AdminPanel() {
     return () => listener.subscription.unsubscribe();
   }, []);
 
+  const getNextNomorUrut = useCallback((kandList, mode) => {
+    const nums = (kandList || [])
+      .filter((k) => k.mode === mode)
+      .map((k) => Number(k.nomor_urut) || 0);
+    return nums.length > 0 ? Math.max(...nums) + 1 : 1;
+  }, []);
+
   const loadAllData = useCallback(async () => {
     if (!session) return;
     const [{ data: setData }, { data: kandData }, { data: suaraData }] = await Promise.all([
@@ -70,9 +77,17 @@ export default function AdminPanel() {
       setSettings(setData);
       setKelasText((setData.daftar_kelas || []).join(', '));
     }
-    setKandidat(kandData || []);
+    const list = kandData || [];
+    setKandidat(list);
     setSuara(suaraData || []);
-  }, [session]);
+    if (setData) {
+      setKandForm((prev) =>
+        prev.nama_ketua === '' && prev.visi === ''
+          ? { ...prev, nomor_urut: getNextNomorUrut(list, setData.mode) }
+          : prev
+      );
+    }
+  }, [session, getNextNomorUrut]);
 
   useEffect(() => {
     if (session) loadAllData();
@@ -118,7 +133,7 @@ export default function AdminPanel() {
       cancelButtonText: 'Batal',
     });
     if (!confirm.isConfirmed) return;
-    resetKandForm(1);
+    resetKandForm(getNextNomorUrut(kandidat, targetMode));
     await handleUpdateSettings({ mode: targetMode });
   };
 
@@ -168,8 +183,23 @@ export default function AdminPanel() {
 
   const handleSaveKandidat = async (e) => {
     e.preventDefault();
+    const nomorUrut = Number(kandForm.nomor_urut);
+
+    // Validasi agar tidak ada nomor urut ganda dalam mode yang sama
+    const duplicate = activeKandidat.find(
+      (k) => Number(k.nomor_urut) === nomorUrut && k.id !== editingId
+    );
+    if (duplicate) {
+      Swal.fire(
+        'Nomor Urut Sudah Dipakai',
+        `Nomor urut ${nomorUrut} sudah digunakan oleh kandidat "${duplicate.nama_ketua}" di mode ini. Silakan pilih nomor urut lain.`,
+        'warning'
+      );
+      return;
+    }
+
     const payload = {
-      nomor_urut: Number(kandForm.nomor_urut),
+      nomor_urut: nomorUrut,
       nama_ketua: kandForm.nama_ketua.trim(),
       kelas_ketua: kandForm.kelas_ketua.trim(),
       nama_wakil: activeMode === 'pasangan' ? kandForm.nama_wakil.trim() : '',
@@ -189,7 +219,7 @@ export default function AdminPanel() {
         Swal.fire('Gagal', error.message, 'error');
         return;
       }
-      resetKandForm(activeKandidat.length + 1);
+      resetKandForm(getNextNomorUrut(kandidat, activeMode));
       loadAllData();
       Swal.fire('Berhasil', 'Data kandidat berhasil diperbarui', 'success');
       return;
@@ -200,7 +230,7 @@ export default function AdminPanel() {
       Swal.fire('Gagal', error.message, 'error');
       return;
     }
-    resetKandForm(activeKandidat.length + 2);
+    resetKandForm(nomorUrut + 1);
     loadAllData();
     Swal.fire('Berhasil', 'Kandidat berhasil ditambahkan', 'success');
   };
@@ -496,72 +526,120 @@ export default function AdminPanel() {
                   </button>
                 )}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                <input
-                  type="number"
-                  min={1}
-                  placeholder="Nomor Urut *"
-                  value={kandForm.nomor_urut}
-                  onChange={(e) => setKandForm({ ...kandForm, nomor_urut: e.target.value })}
-                  required
-                  className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                />
-                <input
-                  type="text"
-                  placeholder="Nama Calon Ketua *"
-                  value={kandForm.nama_ketua}
-                  onChange={(e) => setKandForm({ ...kandForm, nama_ketua: e.target.value })}
-                  required
-                  className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                />
-                <input
-                  type="text"
-                  placeholder="Kelas Ketua (cth: 8A)"
-                  value={kandForm.kelas_ketua}
-                  onChange={(e) => setKandForm({ ...kandForm, kelas_ketua: e.target.value })}
-                  className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Nomor Urut *
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    placeholder="Contoh: 1"
+                    value={kandForm.nomor_urut}
+                    onChange={(e) => setKandForm({ ...kandForm, nomor_urut: e.target.value })}
+                    required
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Nama Calon Ketua *
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Nama lengkap calon ketua"
+                    value={kandForm.nama_ketua}
+                    onChange={(e) => setKandForm({ ...kandForm, nama_ketua: e.target.value })}
+                    required
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Kelas Calon Ketua
+                  </label>
+                  <select
+                    value={kandForm.kelas_ketua}
+                    onChange={(e) => setKandForm({ ...kandForm, kelas_ketua: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                  >
+                    <option value="">-- Pilih Kelas --</option>
+                    {(settings?.daftar_kelas || []).map((kls) => (
+                      <option key={kls} value={kls}>
+                        Kelas {kls}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 {activeMode === 'pasangan' && (
                   <>
-                    <input
-                      type="text"
-                      placeholder="Nama Calon Wakil *"
-                      value={kandForm.nama_wakil}
-                      onChange={(e) => setKandForm({ ...kandForm, nama_wakil: e.target.value })}
-                      required
-                      className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Kelas Wakil (cth: 8B)"
-                      value={kandForm.kelas_wakil}
-                      onChange={(e) => setKandForm({ ...kandForm, kelas_wakil: e.target.value })}
-                      className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                    />
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">
+                        Nama Calon Wakil *
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Nama lengkap calon wakil"
+                        value={kandForm.nama_wakil}
+                        onChange={(e) => setKandForm({ ...kandForm, nama_wakil: e.target.value })}
+                        required
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">
+                        Kelas Calon Wakil
+                      </label>
+                      <select
+                        value={kandForm.kelas_wakil}
+                        onChange={(e) => setKandForm({ ...kandForm, kelas_wakil: e.target.value })}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                      >
+                        <option value="">-- Pilih Kelas --</option>
+                        {(settings?.daftar_kelas || []).map((kls) => (
+                          <option key={kls} value={kls}>
+                            Kelas {kls}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </>
                 )}
-                <input
-                  type="url"
-                  placeholder="URL Foto Kandidat (opsional)"
-                  value={kandForm.foto_url}
-                  onChange={(e) => setKandForm({ ...kandForm, foto_url: e.target.value })}
-                  className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    URL Foto Kandidat (opsional)
+                  </label>
+                  <input
+                    type="url"
+                    placeholder="https://..."
+                    value={kandForm.foto_url}
+                    onChange={(e) => setKandForm({ ...kandForm, foto_url: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Visi</label>
+                <textarea
+                  rows={2}
+                  placeholder="Tuliskan visi kandidat..."
+                  value={kandForm.visi}
+                  onChange={(e) => setKandForm({ ...kandForm, visi: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 />
               </div>
-              <textarea
-                rows={2}
-                placeholder="Visi kandidat..."
-                value={kandForm.visi}
-                onChange={(e) => setKandForm({ ...kandForm, visi: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              />
-              <textarea
-                rows={3}
-                placeholder="Misi kandidat (pisahkan dengan enter)..."
-                value={kandForm.misi}
-                onChange={(e) => setKandForm({ ...kandForm, misi: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              />
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  Misi (pisahkan tiap poin dengan baris baru)
+                </label>
+                <textarea
+                  rows={3}
+                  placeholder="1. Misi pertama..."
+                  value={kandForm.misi}
+                  onChange={(e) => setKandForm({ ...kandForm, misi: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                />
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="submit"
