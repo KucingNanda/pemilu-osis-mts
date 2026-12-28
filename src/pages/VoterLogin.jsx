@@ -151,7 +151,7 @@ export default function VoterLogin() {
                     maxLength={100}
                     disabled={!settings?.is_open}
                     placeholder="Ketik nama lengkap Anda"
-                    className="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-madrasah-500 disabled:bg-slate-100"
+                    className="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-lg text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-madrasah-500 disabled:bg-slate-100"
                   />
                 </div>
               </div>
@@ -167,7 +167,7 @@ export default function VoterLogin() {
                     onChange={(e) => setKelas(e.target.value)}
                     required
                     disabled={!settings?.is_open}
-                    className="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-madrasah-500 disabled:bg-slate-100"
+                    className="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-lg text-base sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-madrasah-500 disabled:bg-slate-100"
                   >
                     <option value="">-- Pilih Kelas --</option>
                     {(settings?.daftar_kelas || []).map((k) => (

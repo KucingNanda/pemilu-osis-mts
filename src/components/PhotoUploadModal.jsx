@@ -212,10 +212,10 @@ export default function PhotoUploadModal({ isOpen, onClose, currentUrl, currentF
                   <UploadCloud className="w-6 h-6" />
                 </div>
                 <p className="text-sm font-semibold text-slate-700">
-                  Tarik & Lepas Foto di Sini
+                  Ketuk untuk Pilih Foto dari Galeri
                 </p>
                 <p className="text-xs text-slate-400">
-                  atau klik untuk membuka penyimpanan lokal
+                  atau tarik &amp; lepas gambar di sini (PC/Laptop)
                 </p>
                 <span className="inline-block text-[10px] font-semibold bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full">
                   Rasio Otomatis 1:1 (JPG / PNG / WEBP)

@@ -393,35 +393,39 @@ export default function AdminPanel() {
       <main className="max-w-6xl mx-auto px-4 py-6 space-y-6">
         {/* Quick Control Bar: Mode Pasangan vs Sendiri & Buka/Tutup */}
         {settings && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-slate-500 mr-1">Mode Pemilu Aktif:</span>
-              <button
-                onClick={() => handleSwitchMode('pasangan')}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border transition ${
-                  activeMode === 'pasangan'
-                    ? 'bg-madrasah-600 text-white border-madrasah-600 shadow-sm'
-                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                <Users className="w-4 h-4" /> Mode Pasangan (Ketua & Wakil)
-              </button>
-              <button
-                onClick={() => handleSwitchMode('sendiri')}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border transition ${
-                  activeMode === 'sendiri'
-                    ? 'bg-madrasah-600 text-white border-madrasah-600 shadow-sm'
-                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                <User className="w-4 h-4" /> Mode Sendiri (Calon Tunggal)
-              </button>
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 shadow-sm">
+            <div className="space-y-2 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+              <span className="block sm:inline text-xs font-semibold text-slate-500 sm:mr-1">
+                Mode Pemilu Aktif:
+              </span>
+              <div className="grid grid-cols-2 sm:flex gap-2">
+                <button
+                  onClick={() => handleSwitchMode('pasangan')}
+                  className={`px-3 py-2.5 sm:py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 border transition ${
+                    activeMode === 'pasangan'
+                      ? 'bg-madrasah-600 text-white border-madrasah-600 shadow-sm'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  <Users className="w-4 h-4 shrink-0" /> <span>Mode Pasangan</span>
+                </button>
+                <button
+                  onClick={() => handleSwitchMode('sendiri')}
+                  className={`px-3 py-2.5 sm:py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 border transition ${
+                    activeMode === 'sendiri'
+                      ? 'bg-madrasah-600 text-white border-madrasah-600 shadow-sm'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  <User className="w-4 h-4 shrink-0" /> <span>Mode Sendiri</span>
+                </button>
+              </div>
             </div>
 
             <div className="flex items-center gap-2">
               <button
                 onClick={() => handleUpdateSettings({ is_open: !settings.is_open })}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition ${
+                className={`flex-1 sm:flex-none px-3.5 py-2.5 sm:py-2 rounded-xl text-xs font-bold transition ${
                   settings.is_open
                     ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
                     : 'bg-red-100 text-red-800 hover:bg-red-200'
@@ -431,7 +435,7 @@ export default function AdminPanel() {
               </button>
               <button
                 onClick={loadAllData}
-                className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100"
+                className="p-2.5 sm:p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 shrink-0"
                 title="Refresh Data"
               >
                 <RefreshCw className="w-4 h-4" />
@@ -441,25 +445,25 @@ export default function AdminPanel() {
         )}
 
         {/* Navigation Tabs */}
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
           {[
-            { id: 'hasil', label: `Real Count (${totalSuara} Suara)`, icon: BarChart3 },
+            { id: 'hasil', label: `Real Count (${totalSuara})`, icon: BarChart3 },
             { id: 'kandidat', label: `Kandidat (${activeKandidat.length})`, icon: Users },
-            { id: 'pemilih', label: `Daftar Pemilih (${totalSuara})`, icon: ShieldCheck },
-            { id: 'pengaturan', label: 'Pengaturan Sekolah & Kelas', icon: Settings },
+            { id: 'pemilih', label: `Pemilih (${totalSuara})`, icon: ShieldCheck },
+            { id: 'pengaturan', label: 'Pengaturan', icon: Settings },
           ].map((t) => {
             const Icon = t.icon;
             return (
               <button
                 key={t.id}
                 onClick={() => setTab(t.id)}
-                className={`px-4 py-2 rounded-xl text-sm font-semibold inline-flex items-center gap-2 transition ${
+                className={`px-3 sm:px-4 py-2.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center sm:justify-start gap-2 transition ${
                   tab === t.id
                     ? 'bg-madrasah-700 text-white shadow-sm'
                     : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
                 }`}
               >
-                <Icon className="w-4 h-4" /> {t.label}
+                <Icon className="w-4 h-4 shrink-0" /> <span className="truncate">{t.label}</span>
               </button>
             );
           })}
@@ -820,9 +824,9 @@ export default function AdminPanel() {
                   activeSuara.map((s, idx) => (
                     <tr key={s.id} className="hover:bg-slate-50">
                       <td className="px-4 py-2.5 text-slate-500">{idx + 1}</td>
-                      <td className="px-4 py-2.5 font-medium">{s.nama_pemilih}</td>
-                      <td className="px-4 py-2.5 font-semibold text-madrasah-700">{s.kelas}</td>
-                      <td className="px-4 py-2.5 text-xs text-slate-500">
+                      <td className="px-4 py-2.5 font-medium whitespace-nowrap">{s.nama_pemilih}</td>
+                      <td className="px-4 py-2.5 font-semibold text-madrasah-700 whitespace-nowrap">{s.kelas}</td>
+                      <td className="px-4 py-2.5 text-xs text-slate-500 whitespace-nowrap">
                         {new Date(s.created_at).toLocaleString('id-ID')}
                       </td>
                       <td className="px-4 py-2.5 text-right">
