@@ -24,10 +24,12 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import PhotoUploadModal from '../components/PhotoUploadModal';
 import { exportBeritaAcaraPDF, exportDaftarPemilihCSV } from '../utils/exportReport';
 
+const ADMIN_EMAIL_DOMAIN = 'mts.sch.id';
+
 export default function AdminPanel() {
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
 
@@ -103,9 +105,14 @@ export default function AdminPanel() {
   const handleAdminLogin = async (e) => {
     e.preventDefault();
     setLoginError('');
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const raw = username.trim().toLowerCase();
+    const resolvedEmail = raw.includes('@') ? raw : `${raw}@${ADMIN_EMAIL_DOMAIN}`;
+    const { error } = await supabase.auth.signInWithPassword({
+      email: resolvedEmail,
+      password,
+    });
     if (error) {
-      setLoginError(error.message);
+      setLoginError('Username atau password salah.');
     }
   };
 
@@ -300,7 +307,7 @@ export default function AdminPanel() {
           <div className="bg-madrasah-900 p-6 text-white text-center">
             <ShieldCheck className="w-10 h-10 mx-auto mb-2 text-emerald-300" />
             <h1 className="text-lg font-bold">Panel Admin Panitia OSIS</h1>
-            <p className="text-xs text-emerald-200 mt-0.5">Login menggunakan akun Admin Supabase Auth</p>
+            <p className="text-xs text-emerald-200 mt-0.5">Masuk menggunakan username &amp; password panitia</p>
           </div>
           <form onSubmit={handleAdminLogin} className="p-6 space-y-4">
             {loginError && (
@@ -309,13 +316,14 @@ export default function AdminPanel() {
               </div>
             )}
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Email Admin</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Username Admin</label>
               <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
                 required
-                placeholder="admin@mts.sch.id"
+                autoComplete="username"
+                placeholder="Contoh: admin atau panitia"
                 className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm"
               />
             </div>
@@ -360,7 +368,9 @@ export default function AdminPanel() {
             <ShieldCheck className="w-6 h-6 text-emerald-300" />
             <div>
               <p className="font-bold text-sm leading-tight">Admin Panel — Pemilihan OSIS</p>
-              <p className="text-[11px] text-emerald-200">{session.user.email}</p>
+              <p className="text-[11px] text-emerald-200">
+                Login sebagai: <strong>{session.user.email?.split('@')[0]}</strong>
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
