@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import {
   ShieldCheck,
@@ -27,6 +27,7 @@ import { exportBeritaAcaraPDF, exportDaftarPemilihCSV } from '../utils/exportRep
 const ADMIN_EMAIL_DOMAIN = 'mts.sch.id';
 
 export default function AdminPanel() {
+  const navigate = useNavigate();
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [username, setUsername] = useState('');
@@ -102,6 +103,48 @@ export default function AdminPanel() {
     if (session) loadAllData();
   }, [session, loadAllData]);
 
+  // Peringatan bawaan browser jika tidak sengaja refresh / tutup tab saat sedang edit
+  useEffect(() => {
+    if (!editingId) return;
+    const handleBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [editingId]);
+
+  const confirmLeaveEditing = async (actionLabel = 'pindah') => {
+    if (!editingId) return true;
+    const res = await Swal.fire({
+      title: 'Sedang Mengedit Kandidat',
+      text: `Perubahan yang belum disimpan akan hilang jika Anda ${actionLabel}. Yakin ingin melanjutkan?`,
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#d97706',
+      confirmButtonText: 'Ya, Tinggalkan Edit',
+      cancelButtonText: 'Tetap Mengedit',
+    });
+    if (res.isConfirmed) {
+      resetKandForm(getNextNomorUrut(kandidat, settings?.mode || 'pasangan'));
+      return true;
+    }
+    return false;
+  };
+
+  const handleChangeTab = async (targetTab) => {
+    if (tab === targetTab) return;
+    const ok = await confirmLeaveEditing('pindah ke tab lain');
+    if (!ok) return;
+    setTab(targetTab);
+  };
+
+  const handleGoToVoterPage = async () => {
+    const ok = await confirmLeaveEditing('kembali ke halaman pemilih');
+    if (!ok) return;
+    navigate('/');
+  };
+
   const handleAdminLogin = async (e) => {
     e.preventDefault();
     setLoginError('');
@@ -117,6 +160,8 @@ export default function AdminPanel() {
   };
 
   const handleLogout = async () => {
+    const ok = await confirmLeaveEditing('keluar dari panel admin');
+    if (!ok) return;
     await supabase.auth.signOut();
   };
 
@@ -181,7 +226,11 @@ export default function AdminPanel() {
     });
   };
 
-  const handleStartEdit = (k) => {
+  const handleStartEdit = async (k) => {
+    if (editingId && editingId !== k.id) {
+      const ok = await confirmLeaveEditing('mengedit kandidat lain');
+      if (!ok) return;
+    }
     setEditingId(k.id);
     const extractedName = k.foto_url ? k.foto_url.split('/').pop().split('?')[0] : '';
     setPhotoFileName(extractedName);
@@ -344,9 +393,13 @@ export default function AdminPanel() {
               Masuk Panel Admin
             </button>
             <div className="text-center pt-1">
-              <Link to="/" className="text-xs text-slate-500 hover:text-madrasah-700 inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                className="text-xs text-slate-500 hover:text-madrasah-700 inline-flex items-center gap-1"
+              >
                 <ArrowLeft className="w-3.5 h-3.5" /> Kembali ke Halaman Pemilih
-              </Link>
+              </button>
             </div>
           </form>
         </div>
@@ -374,12 +427,13 @@ export default function AdminPanel() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Link
-              to="/"
+            <button
+              type="button"
+              onClick={handleGoToVoterPage}
               className="text-xs bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg inline-flex items-center gap-1"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Halaman Pemilih
-            </Link>
+            </button>
             <button
               onClick={handleLogout}
               className="text-xs bg-red-600/80 hover:bg-red-600 px-3 py-1.5 rounded-lg inline-flex items-center gap-1"
@@ -456,7 +510,7 @@ export default function AdminPanel() {
             return (
               <button
                 key={t.id}
-                onClick={() => setTab(t.id)}
+                onClick={() => handleChangeTab(t.id)}
                 className={`px-3 sm:px-4 py-2.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center sm:justify-start gap-2 transition ${
                   tab === t.id
                     ? 'bg-madrasah-700 text-white shadow-sm'
