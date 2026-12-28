@@ -90,6 +90,14 @@ BEGIN
     RETURN jsonb_build_object('ok', false, 'error', 'Sesi pemilihan saat ini sedang ditutup oleh panitia.');
   END IF;
 
+  IF LENGTH(TRIM(COALESCE(p_nama, ''))) < 2 OR LENGTH(TRIM(COALESCE(p_nama, ''))) > 100 THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Nama lengkap harus antara 2 sampai 100 karakter.');
+  END IF;
+
+  IF NOT (p_kelas = ANY(v_settings.daftar_kelas)) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Pilihan kelas tidak valid.');
+  END IF;
+
   SELECT EXISTS(
     SELECT 1 FROM public.osis_suara
     WHERE nama_normalized = LOWER(TRIM(p_nama))
@@ -116,13 +124,17 @@ DECLARE
   v_settings RECORD;
   v_kandidat RECORD;
 BEGIN
-  IF TRIM(COALESCE(p_nama, '')) = '' OR TRIM(COALESCE(p_kelas, '')) = '' THEN
-    RETURN jsonb_build_object('ok', false, 'error', 'Nama dan kelas wajib diisi.');
+  IF LENGTH(TRIM(COALESCE(p_nama, ''))) < 2 OR LENGTH(TRIM(COALESCE(p_nama, ''))) > 100 THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Nama lengkap harus antara 2 sampai 100 karakter.');
   END IF;
 
   SELECT * INTO v_settings FROM public.osis_settings WHERE id = 1;
   IF NOT FOUND OR NOT v_settings.is_open THEN
     RETURN jsonb_build_object('ok', false, 'error', 'Sesi pemilihan sedang ditutup.');
+  END IF;
+
+  IF NOT (p_kelas = ANY(v_settings.daftar_kelas)) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Pilihan kelas tidak valid.');
   END IF;
 
   SELECT * INTO v_kandidat FROM public.osis_kandidat WHERE id = p_kandidat_id AND mode = v_settings.mode;

@@ -17,9 +17,12 @@ import {
   ArrowLeft,
   RotateCcw,
   Upload,
+  FileDown,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import PhotoUploadModal from '../components/PhotoUploadModal';
+import { exportBeritaAcaraPDF, exportDaftarPemilihCSV } from '../utils/exportReport';
 
 export default function AdminPanel() {
   const [session, setSession] = useState(null);
@@ -462,14 +465,29 @@ export default function AdminPanel() {
                 </h2>
                 <p className="text-xs text-slate-500">Total suara masuk: {totalSuara} siswa</p>
               </div>
-              {totalSuara > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
                 <button
-                  onClick={handleResetSuara}
-                  className="text-xs text-red-600 hover:bg-red-50 border border-red-200 px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 font-medium"
+                  onClick={() =>
+                    exportBeritaAcaraPDF({
+                      settings,
+                      activeMode,
+                      kandidat: activeKandidat,
+                      suara: activeSuara,
+                    })
+                  }
+                  className="text-xs bg-madrasah-600 hover:bg-madrasah-700 text-white px-3.5 py-2 rounded-lg inline-flex items-center gap-1.5 font-semibold shadow-sm"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" /> Reset Suara Simulasi
+                  <FileDown className="w-4 h-4" /> Unduh Berita Acara (PDF)
                 </button>
-              )}
+                {totalSuara > 0 && (
+                  <button
+                    onClick={handleResetSuara}
+                    className="text-xs text-red-600 hover:bg-red-50 border border-red-200 px-3 py-2 rounded-lg inline-flex items-center gap-1.5 font-medium"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" /> Reset Suara Simulasi
+                  </button>
+                )}
+              </div>
             </div>
 
             {activeKandidat.length === 0 ? (
@@ -754,7 +772,23 @@ export default function AdminPanel() {
 
         {/* TAB 3: DAFTAR PEMILIH */}
         {tab === 'pemilih' && (
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
+              <p className="text-xs font-semibold text-slate-600">
+                Total pemilih terdaftar (Mode {activeMode === 'pasangan' ? 'Pasangan' : 'Sendiri'}):{' '}
+                <strong className="text-slate-900">{totalSuara} siswa</strong>
+              </p>
+              <button
+                onClick={() =>
+                  exportDaftarPemilihCSV({ suara: activeSuara, settings, activeMode })
+                }
+                disabled={activeSuara.length === 0}
+                className="text-xs bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white px-3.5 py-1.5 rounded-lg inline-flex items-center gap-1.5 font-semibold"
+              >
+                <FileSpreadsheet className="w-4 h-4" /> Export Excel / CSV
+              </button>
+            </div>
+            <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead className="bg-slate-50 border-b text-xs uppercase text-slate-500">
                 <tr>
@@ -795,6 +829,7 @@ export default function AdminPanel() {
                 )}
               </tbody>
             </table>
+            </div>
           </div>
         )}
 

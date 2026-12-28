@@ -1,8 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2';
-import { Vote, LogOut, CheckCircle2, Users, User } from 'lucide-react';
+import { Vote, LogOut, CheckCircle2, Users, User, Eye, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 export default function VotingBooth() {
   const navigate = useNavigate();
@@ -11,6 +20,7 @@ export default function VotingBooth() {
   const [kandidat, setKandidat] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submittingId, setSubmittingId] = useState(null);
+  const [detailKandidat, setDetailKandidat] = useState(null);
 
   useEffect(() => {
     const raw = sessionStorage.getItem('osisVoter');
@@ -56,9 +66,11 @@ export default function VotingBooth() {
 
   const handleVote = async (k) => {
     const isPasangan = settings?.mode === 'pasangan';
+    const safeKetua = escapeHtml(k.nama_ketua);
+    const safeWakil = escapeHtml(k.nama_wakil);
     const labelKandidat = isPasangan
-      ? `Pasangan No. ${k.nomor_urut}: ${k.nama_ketua} & ${k.nama_wakil}`
-      : `Calon No. ${k.nomor_urut}: ${k.nama_ketua}`;
+      ? `Pasangan No. ${k.nomor_urut}: ${safeKetua} &amp; ${safeWakil}`
+      : `Calon No. ${k.nomor_urut}: ${safeKetua}`;
 
     const confirm = await Swal.fire({
       title: 'Konfirmasi Pilihan Anda',
@@ -72,6 +84,7 @@ export default function VotingBooth() {
 
     if (!confirm.isConfirmed) return;
 
+    setDetailKandidat(null);
     setSubmittingId(k.id);
     try {
       const { data, error } = await supabase.rpc('submit_osis_vote', {
@@ -86,7 +99,6 @@ export default function VotingBooth() {
         return;
       }
 
-      // Logout otomatis pemilih & kembali ke halaman Login
       sessionStorage.removeItem('osisVoter');
       await Swal.fire({
         title: 'Suara Tercatat!',
@@ -105,7 +117,7 @@ export default function VotingBooth() {
   const isPasangan = settings?.mode === 'pasangan';
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
+    <div className="min-h-screen bg-slate-100 flex flex-col">
       {/* Topbar */}
       <header className="bg-madrasah-900 text-white shadow-sm sticky top-0 z-20">
         <div className="max-w-6xl mx-auto px-4 py-3.5 flex items-center justify-between gap-4">
@@ -141,15 +153,16 @@ export default function VotingBooth() {
             {isPasangan ? 'Mode Pasangan (Ketua & Wakil Ketua OSIS)' : 'Mode Calon Tunggal (Ketua OSIS)'}
           </span>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-            Silakan Pilih Kandidat Pilihan Anda
+            Surat Suara Pemilihan OSIS
           </h1>
           <p className="text-sm text-slate-500">
-            Klik tombol <strong>Pilih</strong> pada salah satu kartu kandidat di bawah ini.
+            Klik <strong>Lihat Visi &amp; Misi</strong> untuk membaca profil lengkap, lalu klik{' '}
+            <strong>Pilih</strong> pada kandidat pilihan Anda.
           </p>
         </div>
 
         {loading ? (
-          <div className="text-center py-16 text-slate-500 text-sm">Memuat daftar kandidat...</div>
+          <div className="text-center py-16 text-slate-500 text-sm">Memuat surat suara...</div>
         ) : kandidat.length === 0 ? (
           <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-500 text-sm">
             Belum ada kandidat yang didaftarkan untuk mode{' '}
@@ -157,98 +170,106 @@ export default function VotingBooth() {
           </div>
         ) : (
           <div
-            className={`grid grid-cols-1 gap-6 ${
-              kandidat.length === 2 ? 'md:grid-cols-2 max-w-4xl mx-auto' : 'md:grid-cols-2 lg:grid-cols-3'
+            className={`grid grid-cols-1 gap-6 items-stretch ${
+              kandidat.length === 2
+                ? 'md:grid-cols-2 max-w-3xl mx-auto'
+                : 'md:grid-cols-2 lg:grid-cols-3'
             }`}
           >
             {kandidat.map((k) => (
               <div
                 key={k.id}
-                className="bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-lg transition overflow-hidden flex flex-col"
+                className="bg-white rounded-2xl border-2 border-slate-200 hover:border-madrasah-500 shadow-sm hover:shadow-xl transition overflow-hidden flex flex-col"
               >
-                {/* Nomor Urut & Foto */}
-                <div className="relative bg-gradient-to-br from-madrasah-800 to-emerald-600 p-6 text-white text-center">
-                  <div className="absolute top-3 left-3 w-10 h-10 rounded-xl bg-white text-madrasah-900 font-extrabold text-lg flex items-center justify-center shadow">
+                {/* Header Nomor Urut layaknya Surat Suara */}
+                <div className="bg-madrasah-800 text-white px-5 py-3 flex items-center justify-between">
+                  <span className="text-xs uppercase tracking-widest font-semibold text-emerald-200">
+                    {isPasangan ? 'Pasangan Calon' : 'Calon Ketua OSIS'}
+                  </span>
+                  <span className="w-9 h-9 rounded-xl bg-white text-madrasah-900 font-extrabold text-lg flex items-center justify-center shadow">
                     {k.nomor_urut}
+                  </span>
+                </div>
+
+                {/* Foto 1:1 Seragam */}
+                <div className="p-5 pb-3">
+                  <div className="w-full aspect-square max-w-[240px] mx-auto rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center">
+                    {k.foto_url ? (
+                      <img
+                        src={k.foto_url}
+                        alt={k.nama_ketua}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="text-center text-slate-400">
+                        {isPasangan ? (
+                          <Users className="w-16 h-16 mx-auto opacity-40" />
+                        ) : (
+                          <User className="w-16 h-16 mx-auto opacity-40" />
+                        )}
+                      </div>
+                    )}
                   </div>
+                </div>
 
-                  {k.foto_url ? (
-                    <img
-                      src={k.foto_url}
-                      alt={k.nama_ketua}
-                      className="w-32 h-32 mx-auto rounded-2xl object-cover border-4 border-white/30 shadow-md"
-                    />
-                  ) : (
-                    <div className="w-28 h-28 mx-auto rounded-2xl bg-white/15 border-2 border-white/30 flex items-center justify-center">
-                      {isPasangan ? (
-                        <Users className="w-12 h-12 text-emerald-100" />
-                      ) : (
-                        <User className="w-12 h-12 text-emerald-100" />
-                      )}
-                    </div>
-                  )}
-
-                  {/* Nama Kandidat */}
+                {/* Nama & Ringkasan Visi (tinggi seragam) */}
+                <div className="px-5 pb-4 flex-1 flex flex-col justify-between text-center space-y-3">
                   {isPasangan ? (
-                    <div className="mt-4 grid grid-cols-2 gap-2 text-left bg-black/15 rounded-xl p-3">
-                      <div>
-                        <p className="text-[10px] uppercase tracking-wider text-emerald-200">
+                    <div className="grid grid-cols-2 gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3 text-left">
+                      <div className="min-w-0">
+                        <p className="text-[10px] uppercase tracking-wider text-madrasah-700 font-bold">
                           Calon Ketua
                         </p>
-                        <p className="font-bold text-sm leading-snug">{k.nama_ketua}</p>
-                        {k.kelas_ketua && (
-                          <p className="text-[11px] text-emerald-100">Kelas {k.kelas_ketua}</p>
-                        )}
+                        <p className="font-bold text-sm text-slate-900 truncate">{k.nama_ketua}</p>
+                        <p className="text-[11px] text-slate-500">
+                          {k.kelas_ketua ? `Kelas ${k.kelas_ketua}` : '-'}
+                        </p>
                       </div>
-                      <div className="border-l border-white/20 pl-2">
-                        <p className="text-[10px] uppercase tracking-wider text-emerald-200">
+                      <div className="border-l border-slate-200 pl-2 min-w-0">
+                        <p className="text-[10px] uppercase tracking-wider text-madrasah-700 font-bold">
                           Calon Wakil
                         </p>
-                        <p className="font-bold text-sm leading-snug">{k.nama_wakil || '-'}</p>
-                        {k.kelas_wakil && (
-                          <p className="text-[11px] text-emerald-100">Kelas {k.kelas_wakil}</p>
-                        )}
+                        <p className="font-bold text-sm text-slate-900 truncate">
+                          {k.nama_wakil || '-'}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {k.kelas_wakil ? `Kelas ${k.kelas_wakil}` : '-'}
+                        </p>
                       </div>
                     </div>
                   ) : (
-                    <div className="mt-4">
-                      <p className="text-[11px] uppercase tracking-wider text-emerald-200">
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                      <p className="text-[10px] uppercase tracking-wider text-madrasah-700 font-bold">
                         Calon Ketua OSIS
                       </p>
-                      <h2 className="text-lg font-extrabold">{k.nama_ketua}</h2>
-                      {k.kelas_ketua && (
-                        <p className="text-xs text-emerald-100">Kelas {k.kelas_ketua}</p>
-                      )}
+                      <h2 className="text-base font-extrabold text-slate-900 truncate mt-0.5">
+                        {k.nama_ketua}
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        {k.kelas_ketua ? `Kelas ${k.kelas_ketua}` : '-'}
+                      </p>
                     </div>
                   )}
+
+                  <p className="text-xs text-slate-600 line-clamp-2 min-h-[2rem]">
+                    {k.visi ? `"${k.visi}"` : 'Lihat visi dan misi lengkap kandidat.'}
+                  </p>
                 </div>
 
-                {/* Visi & Misi */}
-                <div className="p-5 flex-1 space-y-3 text-sm">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-madrasah-700">
-                      Visi
-                    </p>
-                    <p className="text-slate-700 mt-1 text-xs leading-relaxed">
-                      {k.visi || '-'}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-madrasah-700">
-                      Misi
-                    </p>
-                    <p className="text-slate-600 mt-1 text-xs leading-relaxed whitespace-pre-line">
-                      {k.misi || '-'}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Tombol Pilih */}
-                <div className="p-4 pt-0">
+                {/* Tombol Aksi Sejajar di Bawah */}
+                <div className="p-4 pt-0 space-y-2">
                   <button
+                    type="button"
+                    onClick={() => setDetailKandidat(k)}
+                    className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs py-2.5 rounded-xl inline-flex items-center justify-center gap-1.5 transition"
+                  >
+                    <Eye className="w-4 h-4" /> Lihat Visi &amp; Misi
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleVote(k)}
                     disabled={submittingId !== null}
-                    className="w-full bg-madrasah-600 hover:bg-madrasah-700 disabled:opacity-50 text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 transition shadow-sm"
+                    className="w-full bg-madrasah-600 hover:bg-madrasah-700 disabled:opacity-50 text-white font-bold text-sm py-3 rounded-xl flex items-center justify-center gap-2 transition shadow-sm"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     <span>
@@ -265,6 +286,105 @@ export default function VotingBooth() {
           </div>
         )}
       </main>
+
+      {/* Modal Detail Visi & Misi */}
+      {detailKandidat && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setDetailKandidat(null)}
+        >
+          <div
+            className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-madrasah-800 text-white px-5 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <span className="w-8 h-8 rounded-lg bg-white text-madrasah-900 font-extrabold flex items-center justify-center">
+                  {detailKandidat.nomor_urut}
+                </span>
+                <div>
+                  <p className="text-[11px] text-emerald-200 uppercase font-semibold">
+                    Detail Visi &amp; Misi
+                  </p>
+                  <h3 className="font-bold text-sm">
+                    {isPasangan
+                      ? `${detailKandidat.nama_ketua} & ${detailKandidat.nama_wakil}`
+                      : detailKandidat.nama_ketua}
+                  </h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailKandidat(null)}
+                className="p-1.5 rounded-lg hover:bg-white/15"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4">
+              {detailKandidat.foto_url && (
+                <img
+                  src={detailKandidat.foto_url}
+                  alt={detailKandidat.nama_ketua}
+                  className="w-40 h-40 mx-auto rounded-2xl object-cover border border-slate-200 aspect-square shadow-sm"
+                />
+              )}
+
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs space-y-1">
+                <p>
+                  <span className="text-slate-500">Calon Ketua:</span>{' '}
+                  <strong className="text-slate-800">{detailKandidat.nama_ketua}</strong>
+                  {detailKandidat.kelas_ketua ? ` (Kelas ${detailKandidat.kelas_ketua})` : ''}
+                </p>
+                {isPasangan && (
+                  <p>
+                    <span className="text-slate-500">Calon Wakil:</span>{' '}
+                    <strong className="text-slate-800">{detailKandidat.nama_wakil || '-'}</strong>
+                    {detailKandidat.kelas_wakil ? ` (Kelas ${detailKandidat.kelas_wakil})` : ''}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-madrasah-700 mb-1">
+                  Visi
+                </h4>
+                <p className="text-sm text-slate-700 leading-relaxed bg-madrasah-50/60 p-3 rounded-xl border border-madrasah-100">
+                  {detailKandidat.visi || '-'}
+                </p>
+              </div>
+
+              <div>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-madrasah-700 mb-1">
+                  Misi
+                </h4>
+                <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line bg-slate-50 p-3 rounded-xl border border-slate-200">
+                  {detailKandidat.misi || '-'}
+                </p>
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDetailKandidat(null)}
+                className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                onClick={() => handleVote(detailKandidat)}
+                disabled={submittingId !== null}
+                className="bg-madrasah-600 hover:bg-madrasah-700 text-white text-xs font-bold px-4 py-2 rounded-lg inline-flex items-center gap-1.5"
+              >
+                <CheckCircle2 className="w-4 h-4" /> Pilih Kandidat Ini
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

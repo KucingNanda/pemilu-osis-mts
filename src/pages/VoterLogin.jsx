@@ -147,6 +147,8 @@ export default function VoterLogin() {
                     value={nama}
                     onChange={(e) => setNama(e.target.value)}
                     required
+                    minLength={2}
+                    maxLength={100}
                     disabled={!settings?.is_open}
                     placeholder="Ketik nama lengkap Anda"
                     className="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-madrasah-500 disabled:bg-slate-100"
