@@ -16,8 +16,10 @@ import {
   Settings,
   ArrowLeft,
   RotateCcw,
+  Upload,
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import PhotoUploadModal from '../components/PhotoUploadModal';
 
 export default function AdminPanel() {
   const [session, setSession] = useState(null);
@@ -33,6 +35,8 @@ export default function AdminPanel() {
   const [tab, setTab] = useState('hasil'); // hasil | kandidat | pemilih | pengaturan
 
   const [editingId, setEditingId] = useState(null);
+  const [photoModalOpen, setPhotoModalOpen] = useState(false);
+  const [photoFileName, setPhotoFileName] = useState('');
   const [kandForm, setKandForm] = useState({
     nomor_urut: 1,
     nama_ketua: '',
@@ -154,6 +158,7 @@ export default function AdminPanel() {
 
   const resetKandForm = (nextNomor = 1) => {
     setEditingId(null);
+    setPhotoFileName('');
     setKandForm({
       nomor_urut: nextNomor,
       nama_ketua: '',
@@ -168,6 +173,8 @@ export default function AdminPanel() {
 
   const handleStartEdit = (k) => {
     setEditingId(k.id);
+    const extractedName = k.foto_url ? k.foto_url.split('/').pop().split('?')[0] : '';
+    setPhotoFileName(extractedName);
     setKandForm({
       nomor_urut: k.nomor_urut,
       nama_ketua: k.nama_ketua || '',
@@ -607,15 +614,39 @@ export default function AdminPanel() {
                 )}
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">
-                    URL Foto Kandidat (opsional)
+                    Foto Kandidat (1:1, opsional)
                   </label>
-                  <input
-                    type="url"
-                    placeholder="https://..."
-                    value={kandForm.foto_url}
-                    onChange={(e) => setKandForm({ ...kandForm, foto_url: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                  />
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      placeholder="Belum ada foto dipilih"
+                      value={photoFileName || (kandForm.foto_url ? 'Foto tersimpan' : '')}
+                      onClick={() => setPhotoModalOpen(true)}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-slate-50 cursor-pointer truncate"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setPhotoModalOpen(true)}
+                      className="shrink-0 bg-madrasah-600 hover:bg-madrasah-700 text-white text-xs font-semibold px-3 py-2 rounded-lg inline-flex items-center gap-1.5 transition"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      {kandForm.foto_url ? 'Preview' : 'Upload'}
+                    </button>
+                    {kandForm.foto_url && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setKandForm({ ...kandForm, foto_url: '' });
+                          setPhotoFileName('');
+                        }}
+                        className="shrink-0 text-slate-400 hover:text-red-600 p-2 rounded-lg border border-slate-200"
+                        title="Hapus foto"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
               <div>
@@ -668,16 +699,25 @@ export default function AdminPanel() {
                     editingId === k.id ? 'border-madrasah-500 bg-madrasah-50/30' : 'border-slate-200'
                   }`}
                 >
-                  <div className="space-y-1">
-                    <span className="text-xs font-bold bg-madrasah-100 text-madrasah-800 px-2 py-0.5 rounded">
-                      No. Urut {k.nomor_urut}
-                    </span>
-                    <h3 className="font-bold text-slate-800">
-                      {activeMode === 'pasangan'
-                        ? `${k.nama_ketua} (${k.kelas_ketua || '-'}) & ${k.nama_wakil} (${k.kelas_wakil || '-'})`
-                        : `${k.nama_ketua} (${k.kelas_ketua || '-'})`}
-                    </h3>
-                    <p className="text-xs text-slate-500 line-clamp-2">{k.visi}</p>
+                  <div className="flex gap-3 min-w-0">
+                    {k.foto_url && (
+                      <img
+                        src={k.foto_url}
+                        alt={k.nama_ketua}
+                        className="w-16 h-16 rounded-xl object-cover shrink-0 border border-slate-200 aspect-square"
+                      />
+                    )}
+                    <div className="space-y-1 min-w-0">
+                      <span className="text-xs font-bold bg-madrasah-100 text-madrasah-800 px-2 py-0.5 rounded">
+                        No. Urut {k.nomor_urut}
+                      </span>
+                      <h3 className="font-bold text-slate-800 truncate">
+                        {activeMode === 'pasangan'
+                          ? `${k.nama_ketua} (${k.kelas_ketua || '-'}) & ${k.nama_wakil} (${k.kelas_wakil || '-'})`
+                          : `${k.nama_ketua} (${k.kelas_ketua || '-'})`}
+                      </h3>
+                      <p className="text-xs text-slate-500 line-clamp-2">{k.visi}</p>
+                    </div>
                   </div>
                   <div className="flex items-start gap-1 shrink-0">
                     <button
@@ -698,6 +738,17 @@ export default function AdminPanel() {
                 </div>
               ))}
             </div>
+
+            <PhotoUploadModal
+              isOpen={photoModalOpen}
+              onClose={() => setPhotoModalOpen(false)}
+              currentUrl={kandForm.foto_url}
+              currentFileName={photoFileName}
+              onUploaded={({ url, fileName }) => {
+                setKandForm((prev) => ({ ...prev, foto_url: url }));
+                setPhotoFileName(fileName);
+              }}
+            />
           </div>
         )}
 
